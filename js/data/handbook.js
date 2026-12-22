@@ -1,0 +1,370 @@
+// 现场速查：没有信号也能翻。
+// 每张卡由几种积木组成：
+//   p 文字、steps 有顺序的步骤、list 清单、warn 注意、cmd 可以复制的指令、table 表格、wires 线序图
+
+const p = (text) => ({ t: 'p', text });
+const steps = (...items) => ({ t: 'steps', items });
+const list = (...items) => ({ t: 'list', items });
+const warn = (text) => ({ t: 'warn', text });
+const cmd = (code, note = '') => ({ t: 'cmd', code, note });
+const table = (head, ...rows) => ({ t: 'table', head, rows });
+const h = (text) => ({ t: 'h', text });
+
+export const HANDBOOK = [
+  {
+    id: 'visit', cat: 'client', title: '到客户现场：出发前、到了、离开前', tags: '外勤 流程 服务单',
+    body: [
+      h('出发前'),
+      list('地址、联络人、约的时间', '机器型号和客户说的问题', '要带的零件、碳粉、网线、工具、U 盘驱动'),
+      h('到了之后'),
+      steps('先打招呼，请客户自己示范一次问题', '动手之前先拍照：接线、IP 设置、错误画面', '从最简单、最便宜的原因开始查', '改任何设置之前，把原来的值抄下来'),
+      h('离开之前'),
+      steps('在客户面前打印、复印、扫描各试一次', '收拾碎纸和零件包装', '跟客户说清楚做了什么、之后要注意什么', '填服务单、抄表、请客户签名'),
+    ],
+  },
+  {
+    id: 'printer-net', cat: 'print', title: '打印机连不上网，照这个顺序查', tags: '网络 IP 脱机 ping 9100',
+    body: [
+      steps(
+        '机器屏幕有没有错误代码，网络功能有没有打开',
+        '网口的灯有没有亮。不亮就换一条线、换一个口',
+        '打印一张网络设置页，看 IP。0.0.0.0 或 169.254 开头，代表没拿到 IP',
+        'IP 跟电脑是不是同一段，子网掩码和网关对不对',
+        '用电脑 ping 打印机',
+        'ping 得通但打不了，问题多半在电脑的端口或驱动',
+        '试第二台电脑。全部不行，查打印机和网络；只有一台不行，查那台电脑',
+      ),
+      cmd('ping 192.168.1.50', '换成打印机的 IP'),
+      cmd('Test-NetConnection 192.168.1.50 -Port 9100', 'PowerShell。TcpTestSucceeded 是 True，代表打印端口有开'),
+    ],
+  },
+  {
+    id: 'offline', cat: 'print', title: 'Windows 一直显示“打印机脱机”', tags: 'offline SNMP 端口 port',
+    body: [
+      p('最常见的原因是打印机换了 IP，电脑还在找旧的。'),
+      steps(
+        '在打印机屏幕上看现在的 IP',
+        '电脑打开“打印机属性”里的“端口”，看 IP 是不是同一个，不同就改掉或新增 TCP/IP 端口',
+        '在“配置端口”里取消勾选“启用 SNMP 状态”，再试一次',
+        '看打印队列的菜单，“脱机使用打印机”有没有被勾到',
+        '修好之后，给打印机设固定 IP 或 DHCP 保留，不然过几天又会脱机',
+      ),
+    ],
+  },
+  {
+    id: 'spooler', cat: 'print', title: '打印队列卡住，删也删不掉', tags: 'spooler queue 队列 指令',
+    body: [
+      warn('这会清掉所有还在排队的打印任务，先问过客户再做。'),
+      p('用系统管理员身份打开“命令提示符”，一行一行执行：'),
+      cmd('net stop spooler'),
+      cmd('del /Q /F /S "%systemroot%\\System32\\spool\\PRINTERS\\*.*"'),
+      cmd('net start spooler'),
+    ],
+  },
+  {
+    id: 'jam', cat: 'print', title: '卡纸', tags: 'paper jam 搓纸轮',
+    body: [
+      steps(
+        '看屏幕提示的位置，照顺序打开盖子',
+        '两只手拿住纸，顺着走纸的方向慢慢拉',
+        '纸破了就把碎片找齐，漏一小片还会再卡',
+        '关好每一个盖子，打印几张试试',
+      ),
+      h('一直卡同一个地方'),
+      list('搓纸轮脏了或磨平了', '纸受潮，换一包新的', '纸盒的挡板没有贴好纸边', '纸张大小或类型设错', '纸放太满'),
+      warn('定影器附近很烫，先等它凉。'),
+    ],
+  },
+  {
+    id: 'quality', cat: 'print', title: '打印出来有问题，先猜哪里坏', tags: '黑线 重影 底灰 颜色 淡 streaks ghosting',
+    body: [
+      p('先分清楚：只有复印和扫描有问题，查扫描部分；电脑打印也有问题，查成像部分。'),
+      table(['看到什么', '先查哪里'],
+        ['用自动输稿器才有直线，放玻璃上扫就没有', '输稿器旁边那条窄玻璃脏了'],
+        ['打印也有直线', '感光鼓、充电部件'],
+        ['同一个污点每隔一段距离重复', '感光鼓或某个辊子有伤，量距离对照服务手册'],
+        ['颜色淡', '碳粉快没了、开了省墨模式'],
+        ['整页发灰', '感光鼓老化、碳粉不合'],
+        ['手一抹就掉', '定影温度不够、纸张类型设错'],
+        ['字有重影', '定影器或感光鼓、纸太厚或受潮'],
+        ['颜色没对齐', '先做一次颜色校准'],
+        ['整张空白', '碳粉的封条没撕、没碳粉了']),
+      p('每个牌子不一样，最后还是要看服务手册，或问技术员。'),
+    ],
+  },
+  {
+    id: 'scan-smb', cat: 'print', title: '扫描到文件夹失败', tags: 'SMB 共享 scan to folder 445 权限',
+    body: [
+      steps(
+        '把路径里的电脑名换成 IP 试试，例如 \\\\192.168.1.20\\Scan',
+        '账号要填 Windows 的用户名和密码，不是开机的 PIN 码',
+        '问客户最近有没有改过密码',
+        '共享权限和文件夹的安全权限，两边都要能写入',
+        '电脑的网络要设成“专用”，并打开“文件和打印机共享”',
+        '电脑睡着了就存不进去，查一下睡眠设置',
+      ),
+      p('比较稳的做法是在电脑上开一个专门给扫描用的本机账号，密码设为不过期。'),
+      warn('旧机器可能只支持 SMB 1.0。新的 Windows 默认关掉它，因为不安全。先看打印机能不能升级固件或开启 SMB 2/3，不要自己随便打开 SMB 1.0。'),
+    ],
+  },
+  {
+    id: 'scan-mail', cat: 'print', title: '扫描到电邮失败', tags: 'SMTP 587 465 email',
+    body: [
+      steps(
+        '打印机的网关和 DNS 有没有填',
+        '端口和加密要配对：587 配 STARTTLS，465 配 SSL/TLS。25 常常被网络公司挡掉',
+        '发件人地址要跟登录的账号一样',
+        '机器的日期时间对不对，错了加密连线会失败',
+        '扫描文件会不会太大，降低分辨率再试',
+      ),
+      p('Gmail 要先开两步验证，再用“应用专用密码”登录。Microsoft 365 可能不接受普通密码，要问客户公司的 IT 管理员。'),
+    ],
+  },
+  {
+    id: 'toner-safe', cat: 'print', title: '换碳粉、感光鼓、定影器的安全', tags: '安全 烫 toner drum fuser',
+    body: [
+      warn('定影器非常烫。关机、拔电，照服务手册写的时间等它凉。'),
+      list(
+        '感光鼓怕光也怕手印。拿出来就用纸或布盖住，不要摸表面',
+        '碳粉洒了，用微湿的布擦。不要用热水，它会融化黏住',
+        '不要用普通吸尘器吸碳粉，要用碳粉专用的',
+        '手沾到碳粉，用冷水和肥皂洗。进到眼睛，用大量清水冲，再去看医生',
+        '废粉盒不要倒掉重用，也不要靠近火',
+      ),
+    ],
+  },
+  {
+    id: 'meter', cat: 'client', title: '抄表', tags: 'meter reading counter 计数器',
+    body: [
+      steps(
+        '在机器菜单找 Counter、Meter 或状态页',
+        '记下序列号、日期、黑白张数、彩色张数、总张数',
+        '拍一张屏幕的照片做证明',
+        '跟上个月比一比，变少或突然变很多，就再看一次',
+      ),
+      p('A3 有些合约算两张，看合约怎么写。'),
+    ],
+  },
+  {
+    id: 'rj45', cat: 'net', title: '水晶头线序 T568B', tags: 'RJ45 网线 压线 crimp T568A 直通线',
+    body: [
+      { t: 'wires' },
+      p('水晶头的弹片朝下，网线朝自己，最左边是第 1 条。两头都用 T568B，就是一般的直通线。'),
+      list('线要一直推到最前面，从正面看得到 8 个铜头', '外皮要被压线夹咬住，不然一拉就松', '压好两头，用测线仪看 1 到 8 有没有照顺序亮'),
+      p('T568A 只是把橙和绿对调：白绿、绿、白橙、蓝、白蓝、橙、白棕、棕。'),
+      p('只跑到 100 Mbps？那只需要 1、2、3、6 四条线。千兆要 8 条都通，所以多半是 4、5、7、8 里有一条没压好。'),
+    ],
+  },
+  {
+    id: 'static-ip', cat: 'net', title: '给设备设固定 IP', tags: 'static IP DHCP 网关 掩码',
+    body: [
+      steps(
+        '用 ipconfig 看现在的网段，例如 192.168.1.x',
+        '到路由器看 DHCP 的派发范围，选一个范围以外的号码',
+        '先 ping 一下那个 IP，确定没人在用',
+        '子网掩码和网关，跟同一个网络的电脑一样',
+        'DNS 填路由器的 IP，或公司规定的那个',
+        '把 IP 写在记录里，也可以贴在机器上',
+      ),
+      p('更好的做法是在路由器设 DHCP 保留，让它每次都派同一个 IP 给这台机器。'),
+      p('ping 不通不代表一定没人用，有些设备不会回应，所以还是要看路由器的清单。'),
+    ],
+  },
+  {
+    id: 'subnet', cat: 'net', title: '子网和私有 IP 对照', tags: 'subnet mask CIDR 169.254',
+    body: [
+      table(['写法', '子网掩码', '可用 IP'],
+        ['/30', '255.255.255.252', '2'],
+        ['/29', '255.255.255.248', '6'],
+        ['/28', '255.255.255.240', '14'],
+        ['/27', '255.255.255.224', '30'],
+        ['/26', '255.255.255.192', '62'],
+        ['/25', '255.255.255.128', '126'],
+        ['/24', '255.255.255.0', '254'],
+        ['/23', '255.255.254.0', '510'],
+        ['/22', '255.255.252.0', '1,022'],
+        ['/16', '255.255.0.0', '65,534']),
+      h('私有 IP'),
+      list('10.0.0.0 到 10.255.255.255', '172.16.0.0 到 172.31.255.255', '192.168.0.0 到 192.168.255.255'),
+      p('看到 169.254 开头，代表设备拿不到 DHCP 派的 IP，先查网线和路由器。'),
+    ],
+  },
+  {
+    id: 'ports', cat: 'net', title: '常用端口', tags: 'port TCP UDP 防火墙',
+    body: [
+      table(['端口', '用途'],
+        ['9100', '网络打印，最常用'],
+        ['515', '打印，LPR/LPD'],
+        ['631', '打印，IPP'],
+        ['161 UDP', 'SNMP，读打印机状态和碳粉量'],
+        ['445', 'SMB 共享文件夹'],
+        ['587 / 465', '发电邮，SMTP'],
+        ['53', 'DNS'],
+        ['67 / 68 UDP', 'DHCP'],
+        ['80 / 443', '网页，HTTP / HTTPS'],
+        ['22', 'SSH'],
+        ['3389', '远程桌面'],
+        ['3306', 'MySQL'],
+        ['1433', 'SQL Server'],
+        ['5432', 'PostgreSQL']),
+    ],
+  },
+  {
+    id: 'wifi', cat: 'net', title: 'Wi-Fi 很慢或一直断', tags: 'wifi 2.4G 5G 信道 channel',
+    body: [
+      steps(
+        '先接网线测速。网线也慢，是宽带的问题，不是 Wi-Fi',
+        '站在路由器旁边测一次，再到客户的位置测一次',
+        '近的地方用 5 GHz，远的地方用 2.4 GHz',
+        '2.4 GHz 的信道只用 1、6、11，选附近最少人用的',
+        '信号大约要有 -67 dBm 或更好，数字越接近 0 越强',
+        '有人连得上但不能上网，查 DHCP 的 IP 是不是派完了',
+      ),
+      cmd('netsh wlan show interfaces', '看现在连哪个 Wi-Fi、信道和信号'),
+    ],
+  },
+  {
+    id: 'win-net', cat: 'net', title: 'Windows 网络指令', tags: 'ipconfig ping tracert nslookup cmd',
+    body: [
+      cmd('ipconfig /all', '看 IP、网关、DNS、MAC 地址'),
+      cmd('ipconfig /release\nipconfig /renew', '重新拿一次 IP'),
+      cmd('ipconfig /flushdns', '清掉 DNS 缓存'),
+      cmd('ping 8.8.8.8', '通：外网没问题'),
+      cmd('nslookup google.com', '上面通、这个不行：DNS 的问题'),
+      cmd('tracert 8.8.8.8', '看断在哪一段'),
+      cmd('arp -a', '看同一个网络里的设备'),
+      cmd('netstat -ano', '看哪些端口在用'),
+      cmd('netsh winsock reset', '重置网络组件，做完要重启'),
+    ],
+  },
+  {
+    id: 'win-run', cat: 'sys', title: 'Win + R 快速打开', tags: '运行 设备管理器 服务 事件',
+    body: [
+      table(['输入', '打开什么'],
+        ['ncpa.cpl', '网络连接'],
+        ['devmgmt.msc', '设备管理器'],
+        ['services.msc', '服务'],
+        ['eventvwr.msc', '事件查看器'],
+        ['diskmgmt.msc', '磁盘管理'],
+        ['appwiz.cpl', '程序和功能'],
+        ['msinfo32', '系统信息'],
+        ['taskmgr', '任务管理器'],
+        ['printui /s /t2', '已安装的打印机驱动'],
+        ['printmanagement.msc', '打印管理，家庭版没有'],
+        ['fsmgmt.msc', '共享文件夹'],
+        ['winver', 'Windows 版本']),
+    ],
+  },
+  {
+    id: 'win-fix', cat: 'sys', title: 'Windows 修复指令', tags: 'sfc DISM chkdsk 蓝屏',
+    body: [
+      p('用系统管理员身份执行。先跑 DISM，再跑 sfc。'),
+      cmd('DISM /Online /Cleanup-Image /RestoreHealth', '修系统镜像，需要网络'),
+      cmd('sfc /scannow', '检查并修复系统文件'),
+      cmd('chkdsk C: /scan', '在线检查磁盘，不用重启'),
+      cmd('Get-PhysicalDisk | Select FriendlyName, MediaType, HealthStatus', 'PowerShell，看硬盘健康'),
+      cmd('powercfg /batteryreport', '笔记本电池报告'),
+      warn('怀疑硬盘快坏了，先备份资料，再做任何修复。'),
+    ],
+  },
+  {
+    id: 'no-boot', cat: 'sys', title: '电脑开不了机', tags: '没画面 BIOS 内存 启动',
+    body: [
+      h('完全没反应'),
+      list('插座、电源线、电源后面的开关', '前面板的开关线有没有松', '换一个电源试'),
+      h('有转，没画面'),
+      list('显示器的线有没有插在显卡上，而不是主板上', '拔掉所有外接设备', '内存拔出来重新插，一条一条试', '听主板的哔声，看主板的指示灯'),
+      h('有画面，进不了 Windows'),
+      list('BIOS 看不看得到硬盘', '启动顺序对不对', '用启动修复，或安装 U 盘里的修复工具', '蓝屏就记下停止代码'),
+      warn('拆机之前关电、拔线、长按开机键几秒，再摸一下金属放掉静电。'),
+    ],
+  },
+  {
+    id: 'slow-pc', cat: 'sys', title: '电脑很慢', tags: '卡 任务管理器 启动项 SSD',
+    body: [
+      steps(
+        '打开任务管理器，看 CPU、内存、磁盘哪一个满了',
+        '内存满：关掉不用的程序，或加内存',
+        '磁盘一直 100%：还在用传统硬盘的话，换 SSD 最有感',
+        '在“启动应用”关掉不需要的',
+        '检查是不是正在更新、正在杀毒',
+        '摸摸看烫不烫，太热会自动降速，清灰',
+      ),
+    ],
+  },
+  {
+    id: 'sql', cat: 'db', title: 'SQL 速查', tags: 'SELECT JOIN UPDATE backup mysql',
+    body: [
+      cmd("SELECT name, phone FROM customers\nWHERE city = 'Johor Bahru'\nORDER BY name;", '查资料'),
+      cmd('SELECT c.name, COUNT(*) AS jobs\nFROM customers c\nJOIN service_jobs j ON j.customer_id = c.id\nGROUP BY c.id, c.name\nHAVING COUNT(*) > 3;', '合并两张表，再统计'),
+      cmd("START TRANSACTION;\nUPDATE customers SET phone = '07-1234567' WHERE id = 25;\nSELECT * FROM customers WHERE id = 25;\nCOMMIT;   -- 不对就用 ROLLBACK;", '改资料的安全做法（MySQL）'),
+      cmd('mysqldump -u root -p mydb > backup.sql', '备份 MySQL'),
+      warn('UPDATE 和 DELETE 之前，先用同一个 WHERE 跑一次 SELECT，看会动到几行。'),
+    ],
+  },
+  {
+    id: 'linux', cat: 'sys', title: 'Linux 速查', tags: 'ubuntu server systemctl chmod',
+    body: [
+      cmd('ip a', '看 IP'),
+      cmd('ss -tulpn', '看哪些端口开着'),
+      cmd('sudo systemctl status nginx', '看服务状态，换成你要的服务名'),
+      cmd('sudo systemctl restart nginx', '重启服务'),
+      cmd('journalctl -u nginx -n 50', '看最近 50 行日志'),
+      cmd('df -h', '磁盘剩多少'),
+      cmd('du -sh *', '哪个文件夹最大'),
+      cmd('chmod 644 file.txt', '自己可读写，别人只能读'),
+    ],
+  },
+  {
+    id: 'words', cat: 'admin', title: '写报告会用到的英文', tags: '英文 词汇 vocabulary 翻译',
+    body: [
+      table(['中文', 'English'],
+        ['多功能复印机', 'multifunction printer (MFP)'],
+        ['碳粉', 'toner cartridge'],
+        ['感光鼓', 'drum unit'],
+        ['定影器', 'fuser unit'],
+        ['转印带', 'transfer belt'],
+        ['搓纸轮', 'paper pickup roller'],
+        ['纸盒', 'paper tray'],
+        ['废粉盒', 'waste toner container'],
+        ['自动输稿器', 'document feeder (ADF)'],
+        ['扫描玻璃', 'scanner glass'],
+        ['装订器', 'finisher'],
+        ['双面打印', 'duplex printing'],
+        ['驱动程序', 'driver'],
+        ['固件', 'firmware'],
+        ['卡纸', 'paper jam'],
+        ['直线条纹', 'streaks'],
+        ['重影', 'ghosting'],
+        ['颜色变淡', 'faded print'],
+        ['抄表', 'meter reading'],
+        ['服务单', 'service report'],
+        ['送货单', 'delivery order (DO)'],
+        ['保养', 'preventive maintenance'],
+        ['水晶头', 'RJ45 connector'],
+        ['压线钳', 'crimping tool'],
+        ['测线仪', 'cable tester'],
+        ['交换机', 'network switch'],
+        ['机柜', 'network rack'],
+        ['固定 IP', 'static IP address'],
+        ['共享文件夹', 'shared folder'],
+        ['备份', 'backup']),
+    ],
+  },
+  {
+    id: 'ask', cat: 'learn', title: '跟技术员出去，可以问什么', tags: '学习 请教 提问',
+    body: [
+      p('挑他忙完、开车或收工具的时候问，一次问一两个就好。'),
+      list(
+        '你为什么先查这里，不是先查别的？',
+        '还有哪些可能的原因，你怎么排除的？',
+        '这个型号最常坏的是什么？',
+        '这个零件大概打多少张要换？',
+        '下次让我来做，最容易出错的是哪一步？',
+        '这个设置改错了，会影响到什么？',
+        '服务手册里，这一段在哪里？',
+      ),
+      p('回来当天就写下来，隔天很容易忘。'),
+    ],
+  },
+];
